@@ -4,6 +4,7 @@ from typing import List, Optional, Dict, Any
 from enum import Enum
 from fastapi import FastAPI, HTTPException, Security, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import jwt
 
@@ -17,10 +18,19 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# CORS Middleware (Erlaubt Anfragen von allen externen Plattformen & Web-Clients)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # JWT Security Setup
 security = HTTPBearer()
 
-# Direct Hardcoded Secret Key as String
+# Dein fest hinterlegter Secret Key
 JWT_SECRET_KEY: str = "h4MYoVhFkzBR8n94IviGOJspmo3RRjWW6RlC7Sei4Zs="
 JWT_ALGORITHM: str = "HS256"
 
@@ -52,7 +62,8 @@ def read_root():
         "status": "online",
         "service": "Fincon Reply RFP & Tender Agent API",
         "version": "1.0.0",
-        "documentation": "/docs"
+        "documentation": "/docs",
+        "openapi_spec": "/openapi.json"
     }
 
 @app.get("/health", tags=["Health & Status"])
@@ -210,4 +221,3 @@ def process_rfp_step(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Fehler bei der Agenten-Verarbeitung: {str(e)}"
-        )
