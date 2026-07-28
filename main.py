@@ -30,7 +30,7 @@ app.add_middleware(
 # JWT Security Setup
 security = HTTPBearer()
 
-# Dein fest hinterlegter Secret Key
+# Fest hinterlegter Secret Key
 JWT_SECRET_KEY: str = "h4MYoVhFkzBR8n94IviGOJspmo3RRjWW6RlC7Sei4Zs="
 JWT_ALGORITHM: str = "HS256"
 
@@ -221,3 +221,4 @@ def process_rfp_step(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Fehler bei der Agenten-Verarbeitung: {str(e)}"
+        )
