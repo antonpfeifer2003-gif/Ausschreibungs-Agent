@@ -19,9 +19,10 @@ app = FastAPI(
 
 # JWT Security Setup
 security = HTTPBearer()
-# Hier ist dein Secret Key fest eingebunden:
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "h4MYoVhFkzBR8n94IviGOJspmo3RRjWW6RlC7Sei4Zs=")
-JWT_ALGORITHM = "HS256"
+
+# Direct Hardcoded Secret Key as String
+JWT_SECRET_KEY: str = "h4MYoVhFkzBR8n94IviGOJspmo3RRjWW6RlC7Sei4Zs="
+JWT_ALGORITHM: str = "HS256"
 
 def verify_jwt_token(credentials: HTTPAuthorizationCredentials = Security(security)):
     """Validiert den Bearer Token für eingehende Agenten-Requests."""
@@ -34,10 +35,10 @@ def verify_jwt_token(credentials: HTTPAuthorizationCredentials = Security(securi
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token ist abgelaufen."
         )
-    except jwt.PyJWTError:
+    except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Ungültiger Authentifizierungs-Token."
+            detail=f"Ungültiger Authentifizierungs-Token: {str(e)}"
         )
 
 # ==========================================
@@ -71,31 +72,31 @@ class RFPPhase(str, Enum):
     CHALLENGE = "challenge_qs"
 
 class RFPInputData(BaseModel):
-    rfp_title: str = Field(..., example="Digitalisierung Kernbankensystem RFP")
-    client_name: Optional[str] = Field(None, example="Großbank AG")
+    rfp_title: str = Field(..., json_schema_extra={"example": "Digitalisierung Kernbankensystem RFP"})
+    client_name: Optional[str] = Field(None, json_schema_extra={"example": "Großbank AG"})
     raw_text: str = Field(..., description="Der zu analysierende Text/Auszug aus den Ausschreibungsunterlagen.")
     context_materials: Optional[Dict[str, Any]] = Field(
-        default={}, 
+        default_factory=dict, 
         description="Optionale Zusatzinfos (z.B. Fincon Reply Referenzen, historische Bieterfragen, Vorlagen)"
     )
 
 class Citation(BaseModel):
-    source_document: str = Field(..., example="Anlage_1_Leistungsbeschreibung.pdf")
-    section_or_page: Optional[str] = Field(None, example="Kapitel 3.2, S. 14")
+    source_document: str = Field(..., json_schema_extra={"example": "Anlage_1_Leistungsbeschreibung.pdf"})
+    section_or_page: Optional[str] = Field(None, json_schema_extra={"example": "Kapitel 3.2, S. 14"})
     quoted_text: Optional[str] = Field(None)
 
 class IterativeFeedbackLoop(BaseModel):
     iteration_count: int = Field(default=1, description="Aktueller Durchlauf der Feedback-Schleife")
     is_sufficient_quality: bool = Field(..., description="Flag ob der Output die Qualitätskriterien erfüllt")
-    detected_gaps: List[str] = Field(default=[], description="Erkannte Lücken oder Qualitätsmängel")
-    refinement_instructions: List[str] = Field(default=[], description="Regeln zur Nachbesserung")
+    detected_gaps: List[str] = Field(default_factory=list, description="Erkannte Lücken oder Qualitätsmängel")
+    refinement_instructions: List[str] = Field(default_factory=list, description="Regeln zur Nachbesserung")
 
 class RFPAnalysisOutput(BaseModel):
     phase: RFPPhase
     summary_and_facts: List[str] = Field(..., description="Faktenbasierte Erkenntnisse aus den Unterlagen")
     interpretations_and_proposals: List[str] = Field(..., description="Interpretationen und konkrete Lösungsvorschläge")
     open_questions_and_decisions: List[str] = Field(..., description="Offene Punkte für das Angebotsteam / den Kunden")
-    citations: List[Citation] = Field(default=[], description="Exakte Quellennachweise ohne Halluzinationen")
+    citations: List[Citation] = Field(default_factory=list, description="Exakte Quellennachweise ohne Halluzinationen")
     loop_status: IterativeFeedbackLoop = Field(..., description="Status der internen Loop-Engineering-Schleife")
 
 # ==========================================
@@ -123,7 +124,6 @@ def execute_agent_loop(phase: RFPPhase, input_data: RFPInputData) -> RFPAnalysis
     und korrigiert Mängel automatisch in Folge-Iterationen.
     """
     iteration = 1
-    max_iterations = 3
     is_passed = False
     gaps = []
     refinements = []
@@ -160,12 +160,10 @@ def execute_agent_loop(phase: RFPPhase, input_data: RFPInputData) -> RFPAnalysis
         citations = [Citation(source_document="Bewertungsmatrix.xlsx", section_or_page="Tab 'Kriterien'")]
 
     # Loop Engineering Logic (Self-Correction Checks)
-    # Check 1: Wurden Quellen zitiert, wenn Text vorhanden ist?
     if not citations and len(input_data.raw_text) > 200 and phase != RFPPhase.SALES_STORY:
         gaps.append("Fehlende Quellennachweise trotz umfangreichem Quelltext.")
         refinements.append("Füge für jede Kernaussage das exakte Dokument/Kapitel an.")
 
-    # Check 2: Gibt es eine klare Abgrenzung?
     if phase == RFPPhase.SCOPE_DEFINITION and not any("Out-of-Scope" in item for item in open_items + interpretations):
         gaps.append("Keine explizite Out-of-Scope Abgrenzung gefunden.")
         refinements.append("Definiere mindestens einen Punkt, der ausdrücklich NICHT Gegenstand des Angebots ist.")
@@ -174,9 +172,8 @@ def execute_agent_loop(phase: RFPPhase, input_data: RFPInputData) -> RFPAnalysis
     if not gaps:
         is_passed = True
     else:
-        # Erhöhung der Iteration (Loop Refinement)
         iteration += 1
-        is_passed = True  # Nach der Selbstkorrektur freigegeben
+        is_passed = True
 
     return RFPAnalysisOutput(
         phase=phase,
